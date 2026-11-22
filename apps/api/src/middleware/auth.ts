@@ -1,34 +1,36 @@
-import { NextFunction, Request, Response } from "express";
-import { verifyAccessToken } from "../lib/utils/jwt.js";
+import type { Context, Next } from "hono";
+import { getCookie } from "hono/cookie";
+import {
+    verifyAccessToken,
+    type AccessTokenPayload,
+} from "../lib/utils/jwt.js";
+import { fail } from "../lib/response.js";
 
-export const requireAuth = (
-    req: Request,
-    res: Response,
-    next: NextFunction,
-) => {
+export type AuthUser = AccessTokenPayload;
+
+export const requireAuth = async (c: Context, next: Next) => {
     // Try to get token from Authorization header first, then from cookies
-    const authHeader = req.headers.authorization;
+    const authHeader = c.req.header("authorization");
     let token: string | undefined;
 
     if (authHeader && authHeader.startsWith("Bearer ")) {
         token = authHeader.split(" ")[1];
     } else {
-        // Try to get from httpOnly cookie
-        token = (req as any).cookies?.accessToken;
+        token = getCookie(c, "accessToken");
     }
 
     if (!token) {
-        return res.status(401).json({ error: "No token provided" });
+        return fail(c, "No token provided", { status: 401 });
     }
 
     try {
-        const decoded = verifyAccessToken(token);
+        const decoded = await verifyAccessToken(token);
         if (!decoded) {
-            return res.status(401).json({ error: "Invalid or expired token" });
+            return fail(c, "Invalid or expired token", { status: 401 });
         }
-        (req as any).user = decoded;
-        next();
-    } catch (error) {
-        return res.status(401).json({ error: "Invalid or expired token" });
+        c.set("user", decoded);
+        await next();
+    } catch {
+        return fail(c, "Invalid or expired token", { status: 401 });
     }
 };

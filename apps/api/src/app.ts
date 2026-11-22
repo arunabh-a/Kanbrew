@@ -1,17 +1,16 @@
-import { Hono } from 'hono';
-import authRoutes from './routes/auth.js';
-import userRoutes from './routes/users.js';
-import taskRoutes from './routes/tasks.js';
-import projectRoutes from './routes/projects.js';
-import dashboardRoutes from './routes/dashboard.js';
-
+import { Hono } from "hono";
+import authRoutes from "./routes/auth.route.js";
+import userRoutes from "./routes/users.route.js";
+import taskRoutes from "./routes/tasks.route.js";
+import projectRoutes from "./routes/projects.route.js";
+import dashboardRoutes from "./routes/dashboard.route.js";
 
 const routes = new Hono();
 
-routes.route('/api/auth', authRoutes);
-routes.route('/api/users', userRoutes);
-routes.route('/api/tasks', taskRoutes);
-routes.route('/api/projects', projectRoutes);
-routes.route('/api/dashboard', dashboardRoutes);
+routes.route("/auth", authRoutes);
+routes.route("/users", userRoutes);
+routes.route("/tasks", taskRoutes);
+routes.route("/projects", projectRoutes);
+routes.route("/dashboard", dashboardRoutes);
 
-export default routes
+export default routes;

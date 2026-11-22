@@ -63,7 +63,7 @@ model Account {
     @@unique([provider, providerUserId])
 }
 
-// ───────────── MODULE: verification & one-time tokens ─────────────
+// ───────────── MODULE: email verification & one-time tokens ─────────────
 model VerificationToken {
     id        String           @id @default(uuid()) @db.Uuid
     userId    String           @db.Uuid
