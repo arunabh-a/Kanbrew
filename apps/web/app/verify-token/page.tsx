@@ -12,20 +12,30 @@ const VerifyToken = () => {
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
-        if (token) {
-            apiRoutes.auth
-                .verifyEmail(token)
-                .then(() => {
-                    setIsVerified(true);
-                    setInterval(() => {
-                        router.push("/login");
-                    }, 2500);
-                })
-                .catch((error) => {
-                    setError(error.message);
-                });
-        }
-    }, [token]);
+        if (!token) return;
+
+        let redirectTimer: ReturnType<typeof setTimeout> | undefined;
+        let cancelled = false;
+
+        apiRoutes.auth
+            .verifyEmail(token)
+            .then(() => {
+                if (cancelled) return;
+                setIsVerified(true);
+                redirectTimer = setTimeout(() => {
+                    router.push("/login");
+                }, 2500);
+            })
+            .catch((error) => {
+                if (cancelled) return;
+                setError(error.message);
+            });
+
+        return () => {
+            cancelled = true;
+            if (redirectTimer) clearTimeout(redirectTimer);
+        };
+    }, [token, router]);
 
     return (
         <div className="flex items-center justify-center min-h-screen w-full bg-background text-foreground p-4">
@@ -34,7 +44,7 @@ const VerifyToken = () => {
                     <div className="space-y-4">
                         <p className="text-sm font-medium text-destructive">{error}</p>
                         <button
-                            onClick={() => router.push("/home")}
+                            onClick={() => router.push("/")}
                             className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors"
                         >
                             Go back

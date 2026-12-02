@@ -7,3 +7,5 @@ allowBuilds:
   esbuild: false
   prisma: false
   sharp: false
+minimumReleaseAgeExclude:
+  - hono@4.13.20

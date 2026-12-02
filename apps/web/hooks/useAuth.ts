@@ -14,7 +14,7 @@ export function useAuth() {
 
     const globalLogout = () => {
         clearUser();
-        router.push("/home");
+        router.push("/");
     };
 
     useEffect(() => {
@@ -25,14 +25,15 @@ export function useAuth() {
         }
         loadUser();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [hydrated]);
+    }, [hydrated, pathname]);
 
     const loadUser = async () => {
+        if (isPublicPage(pathname)) {
+            setLoading(false);
+            return;
+        }
         setLoading(true);
         try {
-            if (isPublicPage(pathname)) {
-                return;
-            }
             const userData = await apiRoutes.user.getProfile();
             setUser(userData);
         } catch (error) {
@@ -61,8 +62,9 @@ export function useAuth() {
         try {
             const response = await apiRoutes.auth.login({ email, password });
             setUser(response.user);
+            setLoading(false);
             setHydrated(true);
-            router.push("/");
+            router.push("/dashboard");
             return { success: true };
         } catch (error: any) {
             return { success: false, message: error.message };
@@ -72,13 +74,12 @@ export function useAuth() {
     const logout = async () => {
         try {
             await apiRoutes.auth.logout();
-            await fetch('/api')
         } catch (error) {
             console.error("Logout error:", error);
         } finally {
             clearUser();
             setHydrated(false);
-            router.push("/home");
+            router.push("/");
         }
     };
 

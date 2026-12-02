@@ -1,7 +1,9 @@
 import { Task, Priority, TaskStatus, User, Project, ProjectMember, DashboardSummary, MemberRole } from "./app.interface";
 import { authFetch, handleAutoLogout } from "@/lib/interceptor";
 
-const baseUrl = "/api/proxy";
+const baseUrl = (
+    process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000"
+).replace(/\/$/, "");
 
 
 

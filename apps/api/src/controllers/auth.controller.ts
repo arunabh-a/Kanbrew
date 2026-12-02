@@ -10,9 +10,11 @@ import {
 } from "../lib/utils/emailService.js";
 import * as crypto from "crypto";
 
+// Verification Token
 const TOKEN_EXPIRY_HOURS = 24;
 const TOKEN_EXPIRY_MS = TOKEN_EXPIRY_HOURS * 60 * 60 * 1000; // 24 hours
-const ACCESS_COOKIE_MAX_AGE_SECONDS = 15 * 60; // 15 minutes
+const accessToken_ttl = Number(process.env.JWT_ACCESS_TTL_SECONDS)
+
 
 const hashToken = (token: string): string =>
     crypto.createHash("sha256").update(token).digest("hex");
@@ -30,17 +32,23 @@ const setAuthCookies = (
     c: Context,
     accessToken: string,
     refreshToken: string,
-    refreshExpDays: number,
+    refreshTTL: number,
 ) => {
     const base = getBaseCookieOptions();
     setCookie(c, "accessToken", accessToken, {
         ...base,
-        maxAge: ACCESS_COOKIE_MAX_AGE_SECONDS,
+        maxAge: accessToken_ttl,
     });
     setCookie(c, "refreshToken", refreshToken, {
         ...base,
-        maxAge: refreshExpDays * 24 * 60 * 60,
+        maxAge: refreshTTL,
     });
+};
+
+const clearAuthCookies = (c: Context) => {
+    const base = getBaseCookieOptions();
+    deleteCookie(c, "accessToken", base);
+    deleteCookie(c, "refreshToken", base);
 };
 
 const getClientIp = (c: Context): string | undefined =>
@@ -234,21 +242,19 @@ export const login = async (c: Context) => {
 
         const accessToken = await signAccessToken(user.id, user.role);
         const refreshToken = crypto.randomBytes(40).toString("hex");
-        const refreshExpDays = parseInt(
-            process.env.REFRESH_TOKEN_EXP_DAYS || "30",
-        );
+        const refreshTTL = Number(process.env.REFRESH_TOKEN_TTL_SECONDS);
 
         await authPrisma.createSession({
             userId: user.id,
             refreshTokenHash: hashToken(refreshToken),
             expiresAt: new Date(
-                Date.now() + refreshExpDays * 24 * 60 * 60 * 1000,
+                Date.now() + refreshTTL * 1000,
             ),
             ip: getClientIp(c),
             userAgent: c.req.header("user-agent") || undefined,
         });
 
-        setAuthCookies(c, accessToken, refreshToken, refreshExpDays);
+        setAuthCookies(c, accessToken, refreshToken, refreshTTL);
 
         const now = new Date();
         await authPrisma.updateLastLogin(user.id, now);
@@ -281,6 +287,7 @@ export const refresh = async (c: Context) => {
     try {
         const rt = getCookie(c, "refreshToken");
         if (!rt) {
+            clearAuthCookies(c);
             return fail(c, "No refresh token", { status: 401 });
         }
 
@@ -289,24 +296,25 @@ export const refresh = async (c: Context) => {
             await authPrisma.findActiveSessionByTokenHash(refreshTokenHash);
 
         if (!existing || !existing.user) {
+            clearAuthCookies(c);
             return fail(c, "Invalid refresh token", { status: 401 });
         }
 
         if (existing.expiresAt.getTime() <= Date.now()) {
             await authPrisma.revokeSessionById(existing.id);
-            deleteCookie(c, "refreshToken", getBaseCookieOptions());
+            clearAuthCookies(c);
             return fail(c, "Refresh token expired", { status: 401 });
         }
 
         // Rotate: update session with new hash
         const newRefreshToken = crypto.randomBytes(40).toString("hex");
-        const expDays = parseInt(process.env.REFRESH_TOKEN_EXP_DAYS || "7");
+        const refreshTTL = Number(process.env.REFRESH_TOKEN_TTL_SECONDS);
 
         const result = await authPrisma.rotateSessionToken({
             id: existing.id,
             previousTokenHash: refreshTokenHash,
             newTokenHash: hashToken(newRefreshToken),
-            expiresAt: new Date(Date.now() + expDays * 24 * 60 * 60 * 1000),
+            expiresAt: new Date(Date.now() + refreshTTL * 1000),
             ip: getClientIp(c),
             userAgent: c.req.header("user-agent") || undefined,
         });
@@ -322,7 +330,7 @@ export const refresh = async (c: Context) => {
             existing.user.role,
         );
 
-        setAuthCookies(c, accessToken, newRefreshToken, expDays);
+        setAuthCookies(c, accessToken, newRefreshToken, refreshTTL);
 
         return ok(
             c,
@@ -416,13 +424,12 @@ export const logout = async (c: Context) => {
             );
         }
 
-        const base = getBaseCookieOptions();
-        deleteCookie(c, "accessToken", base);
-        deleteCookie(c, "refreshToken", base);
+        clearAuthCookies(c);
 
         return ok(c, null, { status: 200, message: "Logged out successfully" });
     } catch (error) {
         console.error("Error logging out:", error);
+        clearAuthCookies(c);
         return fail(c, "Internal server error", { status: 500 });
     }
 };

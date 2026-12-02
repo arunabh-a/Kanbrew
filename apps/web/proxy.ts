@@ -1,68 +1,73 @@
 import { NextRequest, NextResponse } from "next/server";
 
 // ---------------------------------------------------------------------------
-// Route classification
+// Configuration
 // ---------------------------------------------------------------------------
 
 /**
  * Pages that are fully public — no session required.
- * Authenticated users visiting /home are redirected to the app root.
+ * Authenticated users visiting / are redirected to /dashboard.
  */
-const PUBLIC_PAGE_PREFIXES = ["/home", "/login", "/sign-up", "/verify-token"];
+const PUBLIC_EXACT_PAGES = ["/"];
+const PUBLIC_PAGE_PREFIXES = ["/login", "/sign-up", "/verify-token"];
 
 /**
- * The cookie name the Express server sets for the access token.
- * Mirrors what the server writes — update here if it changes.
+ * Cookie names set by the backend server for authentication.
+ * Mirrors what the server writes — update here if they change.
  */
 const ACCESS_TOKEN_COOKIE = "accessToken";
+const REFRESH_TOKEN_COOKIE = "refreshToken";
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
 export function isPublicPage(pathname: string): boolean {
-    return PUBLIC_PAGE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+    if (PUBLIC_EXACT_PAGES.includes(pathname)) {
+        return true;
+    }
+    return PUBLIC_PAGE_PREFIXES.some(
+        (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+    );
 }
 
 function hasSession(request: NextRequest): boolean {
-    return !!request.cookies.get(ACCESS_TOKEN_COOKIE)?.value;
+    return Boolean(
+        request.cookies.get(ACCESS_TOKEN_COOKIE)?.value ||
+        request.cookies.get(REFRESH_TOKEN_COOKIE)?.value,
+    );
 }
 
 // ---------------------------------------------------------------------------
-// Auth guard — the only thing this file should be doing
+// Next.js Proxy — Page Route Session Guard
 // ---------------------------------------------------------------------------
 
 /**
  * Enforces session-based access control on page navigation:
+ * • Unauthenticated user → protected page  →  redirect /
+ * • Authenticated user   → /               →  redirect /dashboard
  *
- * • Unauthenticated user → protected page  →  redirect /home
- * • Authenticated user   → /home           →  redirect /
- *
- * This is an optimistic check based on cookie presence — the Express backend
- * remains the authoritative verifier. Expired tokens are handled by the
- * refresh/logout flow in interceptor.ts on the first API call.
- *
- * Note: API calls (/api/*) go directly to the Express backend via interceptor.ts.
- * There is no need to proxy them through Next.js.
+ * This is an optimistic check based on cookie presence — the backend remains
+ * the authoritative verifier. Expired tokens are handled by the refresh/logout
+ * flow in interceptor.ts on the first API call.
  */
-export async function proxy(request: NextRequest): Promise<NextResponse> {
+export function proxy(request: NextRequest): NextResponse {
     const { pathname } = request.nextUrl;
+
     const authenticated = hasSession(request);
 
     // Unauthenticated user trying to access a protected page
-    if (!isPublicPage(pathname) && !authenticated && pathname !== '/home') {
+    if (!isPublicPage(pathname) && !authenticated) {
         const url = request.nextUrl.clone();
-        url.pathname = "/home";
+        url.pathname = "/";
         url.search = "";
-        console.log('DEBUG: redirecting to /home')
         return NextResponse.redirect(url);
     }
 
-    // Authenticated user landing on /home (login/landing page)
-    if (pathname === "/home" && authenticated) {
-        console.log('DEBUG: redirecting to /')
+    // Authenticated user landing on / (landing page)
+    if (pathname === "/" && authenticated) {
         const url = request.nextUrl.clone();
-        url.pathname = "/";
+        url.pathname = "/dashboard";
         url.search = "";
         return NextResponse.redirect(url);
     }
@@ -71,9 +76,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 }
 
 // ---------------------------------------------------------------------------
-// Matcher — only run on page routes, skip Next.js internals and static files
+// Matcher — run on page routes; skip Next.js internals & static assets
 // ---------------------------------------------------------------------------
 
 export const config = {
-    matcher: ["/((?!_next/static|_next/image|favicon.ico|api/).*)" ],
+    matcher: [
+        "/((?!_next/static|_next/image|favicon.ico).*)",
+    ],
 };

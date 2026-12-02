@@ -36,7 +36,7 @@ export default function Dashboard() {
 
     useEffect(() => {
         if (!authLoading && !user) {
-            router.push("/home");
+            router.push("/");
         }
     }, [user, authLoading, router]);
 

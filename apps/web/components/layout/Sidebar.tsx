@@ -14,7 +14,7 @@ interface SidebarProps {
 
 const NAV_ITEMS = [
     { href: "/", label: "My Tasks", icon: LayoutGrid, exact: true },
-    { href: "/projects", label: "Projects", icon: FolderKanban, exact: false },
+    { href: "/dashboard/projects", label: "Projects", icon: FolderKanban, exact: false },
 ];
 
 function getInitials(name?: string | null) {

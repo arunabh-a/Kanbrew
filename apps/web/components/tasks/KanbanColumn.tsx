@@ -3,7 +3,6 @@ import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { Plus, MoreHorizontal } from "lucide-react";
 import { Task, Status } from "@/service/app.interface";
 import { TaskCard } from "./TaskCard";
-import { StatusIcon } from "./StatusIcon";
 import { cn } from "@/lib/utils";
 
 interface KanbanColumnProps {
@@ -37,7 +36,6 @@ export function KanbanColumn({
     >
       <div className="flex items-center justify-between h-8 px-2 mb-2">
         <div className="flex items-center gap-2.5">
-          <StatusIcon status={status} className="w-3.5 h-3.5" />
           <h3 className="font-semibold text-xs text-ink">{title}</h3>
           <span className="text-xs text-muted-foreground">{tasks.length}</span>
         </div>

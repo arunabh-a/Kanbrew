@@ -1,23 +1,58 @@
 
+import { resetStoreAuth } from "@/store/useUserStore";
+
+const API_BASE_URL = (
+    process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000"
+).replace(/\/$/, "");
+
+type RefreshResult = "refreshed" | "unauthorized" | "error";
+
 /**
- * Endpoints that should NOT trigger a background user refresh to avoid
- * circular calls and unnecessary requests.
+ * Shared in-flight refresh promise to deduplicate concurrent 401 responses
+ * within the same tab so only a single POST /auth/refresh rotation runs.
  */
-const SKIP_USER_REFRESH_PATTERNS = [
-    "/auth/",
-    "/users/me",
-];
+let refreshPromise: Promise<RefreshResult> | null = null;
 
+/**
+ * Timestamp of the most recent successful token refresh.
+ * Allows requests that were already in-flight with an old token before the
+ * refresh finished to retry directly with the updated cookie without triggering
+ * a second unnecessary rotation.
+ */
+let lastRefreshedAt = 0;
 
+/** Prevents duplicate logout redirects when multiple requests fail together. */
+let isLoggingOut = false;
 
-export const handleAutoLogout = (reason: string = "Session expired") => {
+export const handleAutoLogout = async (
+    reason: string = "Session expired",
+    options: { skipServerLogout?: boolean } = {},
+) => {
+    if (isLoggingOut) return;
+    isLoggingOut = true;
+
     console.warn(`Auto-logout triggered: ${reason}`);
 
-    if (
-        window.location.pathname !== "/login" &&
-        window.location.pathname !== "/home"
-    ) {
-        window.location.href = "/home";
+    try {
+        if (!options.skipServerLogout) {
+            await fetch(`${API_BASE_URL}/auth/logout`, {
+                method: "POST",
+                credentials: "include",
+                headers: { "Content-Type": "application/json" },
+            }).catch(() => {});
+        }
+    } finally {
+        resetStoreAuth();
+
+        if (
+            typeof window !== "undefined" &&
+            window.location.pathname !== "/login" &&
+            window.location.pathname !== "/"
+        ) {
+            window.location.href = "/";
+        } else {
+            isLoggingOut = false;
+        }
     }
 };
 
@@ -30,8 +65,7 @@ export const authFetch = async <T = unknown>(
     url: string,
     options: RequestInit = {},
 ): Promise<T> => {
-    const baseUrl = "/api/proxy";
-    const fullUrl = url.startsWith("http") ? url : `${baseUrl}${url}`;
+    const fullUrl = url.startsWith("http") ? url : `${API_BASE_URL}${url}`;
 
     const isFormData = options.body instanceof FormData;
 
@@ -43,74 +77,126 @@ export const authFetch = async <T = unknown>(
     if (!isFormData && !headers["Content-Type"]) {
         headers["Content-Type"] = "application/json";
     }
-    try {
-        // credentials: "include" ensures the browser sends httpOnly cookies
-        let response = await fetch(fullUrl, {
-            ...options,
-            headers,
-            credentials: "include",
-        });
 
-        // On 401, attempt a silent token refresh and retry once
-        if (response.status === 401 && !url.includes("/auth/refresh")) {
-            try {
-                const refreshSuccess = await refreshTokens();
-                if (refreshSuccess) {
-                    response = await fetch(fullUrl, {
-                        ...options,
-                        headers,
-                        credentials: "include",
-                    });
-                } else {
-                    handleAutoLogout("Refresh token expired");
-                    // throw new Error("Authentication failed");
-                }
-            } catch (error) {
-                handleAutoLogout("Token refresh failed");
-                throw error;
+    const requestStartedAt = Date.now();
+
+    // credentials: "include" ensures the browser sends httpOnly cookies
+    let response = await fetch(fullUrl, {
+        ...options,
+        headers,
+        credentials: "include",
+    });
+
+    // On 401, attempt a deduplicated silent token refresh and retry once
+    if (
+        response.status === 401 &&
+        !url.includes("/auth/refresh") &&
+        !url.includes("/auth/login") &&
+        !url.includes("/auth/logout")
+    ) {
+        // If another request already refreshed the cookies after this request started,
+        // retry immediately with the updated cookie before starting a new refresh.
+        if (lastRefreshedAt > requestStartedAt) {
+            response = await fetch(fullUrl, {
+                ...options,
+                headers,
+                credentials: "include",
+            });
+        }
+
+        if (response.status === 401) {
+            const refreshResult = await refreshTokens();
+            if (refreshResult === "refreshed") {
+                response = await fetch(fullUrl, {
+                    ...options,
+                    headers,
+                    credentials: "include",
+                });
+            } else if (refreshResult === "unauthorized") {
+                // Server already cleared cookies on invalid/expired refresh;
+                // reset client auth state and redirect to landing page.
+                await handleAutoLogout("Refresh token expired", {
+                    skipServerLogout: true,
+                });
+                throw new Error("Authentication failed");
+            } else {
+                throw new Error("Unable to refresh session. Please try again.");
             }
         }
-
-        const data = response.json() as Promise<T>;
-        return data;
-    } catch (error: any) {
-        if (
-            error?.message === "Token refresh failed" ||
-            error?.message === "Refresh token expired"
-        ) {
-            handleAutoLogout("Token refresh failed");
-            throw new Error("Authentication failed");
-        }
-        throw error;
     }
+
+    const body = await response.json().catch(() => null);
+
+    if (
+        !response.ok ||
+        (body &&
+            typeof body === "object" &&
+            "success" in body &&
+            body.success === false)
+    ) {
+        const message =
+            (body &&
+                typeof body === "object" &&
+                "message" in body &&
+                typeof body.message === "string" &&
+                body.message) ||
+            `Request failed with status ${response.status}`;
+        throw new Error(message);
+    }
+
+    // Unwrap the Hono API response envelope: { success, status, message, data, meta }
+    if (
+        body &&
+        typeof body === "object" &&
+        "success" in body &&
+        "data" in body
+    ) {
+        return body.data as T;
+    }
+
+    return body as T;
 };
 
 /**
- * Refreshes tokens by calling POST /auth/refresh.
+ * Performs the actual POST /auth/refresh request.
  * The server reads the httpOnly refreshToken cookie (sent via credentials:include)
- * and sets new httpOnly accessToken + refreshToken cookies in the response.
+ * and sets new httpOnly accessToken + rotated refreshToken cookies via Set-Cookie.
  */
-const refreshTokens = async () => {
+const performTokenRefresh = async (): Promise<RefreshResult> => {
     try {
-        const baseUrl = "/api/proxy";
-        const response = await fetch(`${baseUrl}/auth/refresh`, {
+        const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
             method: "POST",
             credentials: "include",
             headers: { "Content-Type": "application/json" },
         });
 
-        if (response.status === 401) {
-            throw new Error("Refresh token expired");
-        }
-
         if (response.ok) {
-            console.log("Tokens refreshed successfully");
-            return true;
+            lastRefreshedAt = Date.now();
+            return "refreshed";
         }
 
-        // throw new Error(`Refresh failed with status: ${response.status}`);
+        if (response.status === 401) {
+            return "unauthorized";
+        }
+
+        console.error(`Token refresh failed with status: ${response.status}`);
+        return "error";
     } catch (error) {
         console.error("Token refresh failed:", error);
-        return false;
+        return "error";
     }
+};
+
+/**
+ * Deduplicated wrapper around performTokenRefresh().
+ * Concurrent 401 handlers await the same in-flight refresh promise and then
+ * retry their requests once the browser cookie jar has the new tokens.
+ */
+const refreshTokens = async (): Promise<RefreshResult> => {
+    if (!refreshPromise) {
+        refreshPromise = performTokenRefresh().finally(() => {
+            refreshPromise = null;
+        });
+    }
+    return refreshPromise;
 };

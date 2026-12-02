@@ -30,7 +30,7 @@ export default function ProjectsPage() {
 
     useEffect(() => {
         if (!authLoading && !user) {
-            router.push("/home");
+            router.push("/");
         }
     }, [user, authLoading, router]);
 
@@ -134,7 +134,7 @@ export default function ProjectsPage() {
                             return (
                                 <Link
                                     key={project.id}
-                                    href={`/projects/${project.id}`}
+                                    href={`/dashboard/projects/${project.id}`}
                                     className="group relative block p-6 rounded-2xl bg-card border border-border hover:border-ochre/50 hover:shadow-md transition-all duration-200"
                                 >
                                     <div className="flex items-start justify-between mb-4">

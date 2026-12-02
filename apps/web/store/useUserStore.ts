@@ -36,3 +36,5 @@ export const getUser = () => useUserStore.getState().user;
 export const setStoreUser = (user: User | null) =>
     useUserStore.getState().setUser(user);
 export const clearStoreUser = () => useUserStore.getState().clearUser();
+export const resetStoreAuth = () =>
+    useUserStore.setState({ user: null, loading: false, hydrated: false });

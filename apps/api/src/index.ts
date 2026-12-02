@@ -35,7 +35,6 @@ app.use('*', cors({
 
 app.use('*', csrf({
   origin: (origin) => {
-    if (!origin) return true; // Let missing origin through for non-browser clients (if any) or handle via cors
     if (allowedOrigins.includes(origin)) return true;
     if (origin.match(/^https?:\/\/localhost(:\d+)?$/)) return true;
     return false;

@@ -2,8 +2,8 @@ import Link from "next/link";
 import { ArrowRight, CheckCircle2, LayoutGrid, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Image from "next/image";
-import yohaku from "../../public/yohaku.png";
-import github from "../../public/github.svg";
+import yohaku from "../public/yohaku.png";
+import github from "../public/github.svg";
 
 const features = [
     {

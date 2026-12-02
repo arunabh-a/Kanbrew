@@ -1,7 +1,7 @@
 import { Task } from "@/service/app.interface";
 
 export const PUBLIC_ROUTES = [
-    '/home',
+    '/',
     '/login',
     '/sign-up',
 ]

@@ -29,7 +29,6 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
-import { StatusIcon } from "./StatusIcon";
 import { cn } from "@/lib/utils";
 
 interface TaskCardProps {
@@ -45,11 +44,6 @@ const priorityLabels: Record<Priority, string> = {
     HIGH: "High",
 };
 
-const statusLabels: Record<TaskStatus, string> = {
-    TODO: "To Do",
-    IN_PROGRESS: "In Progress",
-    DONE: "Done",
-};
 
 export function TaskCard({
     task,
@@ -105,9 +99,6 @@ export function TaskCard({
         onUpdate(task.id, { priority });
     };
 
-    const handleStatusChange = (status: TaskStatus) => {
-        onUpdate(task.id, { status });
-    };
 
     const priorityDot: Record<Priority, string> = {
         LOW: "bg-moss",
@@ -211,26 +202,6 @@ export function TaskCard({
 
                 {/* Meta Info */}
                 <div className="flex items-center gap-2 flex-wrap mt-3">
-                    <Select
-                        value={task.status}
-                        onValueChange={handleStatusChange}
-                    >
-                        <SelectTrigger
-                            aria-label={`Status: ${statusLabels[task.status]}`}
-                            title={statusLabels[task.status]}
-                            className="h-auto w-auto border-0 bg-transparent dark:bg-transparent dark:hover:bg-transparent p-0 shadow-none focus-visible:ring-0 [&>svg:last-child]:hidden"
-                        >
-                            <StatusIcon status={task.status} className="w-4 h-4" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="TODO">To Do</SelectItem>
-                            <SelectItem value="IN_PROGRESS">
-                                In Progress
-                            </SelectItem>
-                            <SelectItem value="DONE">Done</SelectItem>
-                        </SelectContent>
-                    </Select>
-
                     <Select
                         value={task.priority}
                         onValueChange={handlePriorityChange}

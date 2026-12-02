@@ -35,16 +35,7 @@ import {
 import Link from "next/link";
 import { TaskDialog } from "@/components/tasks/TaskDialog";
 
-const STATUS_ICONS: Record<string, React.ElementType> = {
-    DONE: CheckCircle2,
-    IN_PROGRESS: Clock,
-    TODO: Circle,
-};
-const STATUS_COLORS: Record<string, string> = {
-    DONE: "text-moss",
-    IN_PROGRESS: "text-slate",
-    TODO: "text-muted-foreground",
-};
+
 const PRIORITY_COLORS: Record<string, string> = {
     HIGH: "bg-priority-high/15 text-priority-high border border-priority-high/30",
     MEDIUM: "bg-ochre/15 text-ochre border border-ochre/30",
@@ -68,7 +59,7 @@ export default function ProjectDetailPage() {
     const [isCreateTaskOpen, setIsCreateTaskOpen] = useState(false);
 
     useEffect(() => {
-        if (!authLoading && !user) router.push("/home");
+        if (!authLoading && !user) router.push("/");
     }, [user, authLoading, router]);
 
     useEffect(() => {
@@ -84,7 +75,7 @@ export default function ProjectDetailPage() {
             setProject(data);
         } catch (err: any) {
             if (err.message?.includes("403") || err.message?.includes("not a member")) {
-                router.push("/projects");
+                router.push("/dashboard/projects");
             }
         } finally {
             setLoading(false);
@@ -182,7 +173,7 @@ export default function ProjectDetailPage() {
             <main className="container px-4 md:px-6 py-8 w-full">
                 {/* Breadcrumb */}
                 <Link
-                    href="/projects"
+                    href="/dashboard/projects"
                     className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-ink mb-6 transition-colors"
                 >
                     <ArrowLeft className="w-4 h-4" />
@@ -228,15 +219,11 @@ export default function ProjectDetailPage() {
                             </div>
                         ) : (
                             tasks.map((task) => {
-                                const StatusIcon = STATUS_ICONS[task.status] || Circle;
                                 return (
                                     <div
                                         key={task.id}
                                         className="flex items-start gap-3 p-4 rounded-xl bg-card border border-border hover:border-ochre/50 transition-colors"
                                     >
-                                        <StatusIcon
-                                            className={`w-4 h-4 mt-0.5 flex-shrink-0 ${STATUS_COLORS[task.status]}`}
-                                        />
                                         <div className="flex-1 min-w-0">
                                             <p className="font-medium text-sm text-ink truncate">{task.title}</p>
                                             {task.description && (
