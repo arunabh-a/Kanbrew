@@ -155,7 +155,7 @@ export function TaskDialog({
                   mode="single"
                   selected={dueDate}
                   onSelect={setDueDate}
-                  initialFocus
+                  autoFocus
                 />
               </PopoverContent>
             </Popover>

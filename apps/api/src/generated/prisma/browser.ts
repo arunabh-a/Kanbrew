@@ -48,6 +48,11 @@ export type Sessions = Prisma.SessionsModel
  */
 export type Task = Prisma.TaskModel
 /**
+ * Model TaskStatus
+ * 
+ */
+export type TaskStatus = Prisma.TaskStatusModel
+/**
  * Model Project
  * 
  */

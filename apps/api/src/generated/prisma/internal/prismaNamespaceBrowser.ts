@@ -57,6 +57,7 @@ export const ModelName = {
   Profile: 'Profile',
   Sessions: 'Sessions',
   Task: 'Task',
+  TaskStatus: 'TaskStatus',
   Project: 'Project',
   ProjectMember: 'ProjectMember'
 } as const
@@ -165,6 +166,17 @@ export const TaskScalarFieldEnum = {
 } as const
 
 export type TaskScalarFieldEnum = (typeof TaskScalarFieldEnum)[keyof typeof TaskScalarFieldEnum]
+
+
+export const TaskStatusScalarFieldEnum = {
+  id: 'id',
+  title: 'title',
+  userId: 'userId',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type TaskStatusScalarFieldEnum = (typeof TaskStatusScalarFieldEnum)[keyof typeof TaskStatusScalarFieldEnum]
 
 
 export const ProjectScalarFieldEnum = {

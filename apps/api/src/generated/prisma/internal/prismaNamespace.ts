@@ -403,6 +403,7 @@ export const ModelName = {
   Profile: 'Profile',
   Sessions: 'Sessions',
   Task: 'Task',
+  TaskStatus: 'TaskStatus',
   Project: 'Project',
   ProjectMember: 'ProjectMember'
 } as const
@@ -420,7 +421,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "account" | "verificationToken" | "profile" | "sessions" | "task" | "project" | "projectMember"
+    modelProps: "user" | "account" | "verificationToken" | "profile" | "sessions" | "task" | "taskStatus" | "project" | "projectMember"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -868,6 +869,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    TaskStatus: {
+      payload: Prisma.$TaskStatusPayload<ExtArgs>
+      fields: Prisma.TaskStatusFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.TaskStatusFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskStatusPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.TaskStatusFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskStatusPayload>
+        }
+        findFirst: {
+          args: Prisma.TaskStatusFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskStatusPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.TaskStatusFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskStatusPayload>
+        }
+        findMany: {
+          args: Prisma.TaskStatusFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskStatusPayload>[]
+        }
+        create: {
+          args: Prisma.TaskStatusCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskStatusPayload>
+        }
+        createMany: {
+          args: Prisma.TaskStatusCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.TaskStatusCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskStatusPayload>[]
+        }
+        delete: {
+          args: Prisma.TaskStatusDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskStatusPayload>
+        }
+        update: {
+          args: Prisma.TaskStatusUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskStatusPayload>
+        }
+        deleteMany: {
+          args: Prisma.TaskStatusDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.TaskStatusUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.TaskStatusUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskStatusPayload>[]
+        }
+        upsert: {
+          args: Prisma.TaskStatusUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$TaskStatusPayload>
+        }
+        aggregate: {
+          args: Prisma.TaskStatusAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateTaskStatus>
+        }
+        groupBy: {
+          args: Prisma.TaskStatusGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.TaskStatusGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.TaskStatusCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.TaskStatusCountAggregateOutputType> | number
+        }
+      }
+    }
     Project: {
       payload: Prisma.$ProjectPayload<ExtArgs>
       fields: Prisma.ProjectFieldRefs
@@ -1145,6 +1220,17 @@ export const TaskScalarFieldEnum = {
 export type TaskScalarFieldEnum = (typeof TaskScalarFieldEnum)[keyof typeof TaskScalarFieldEnum]
 
 
+export const TaskStatusScalarFieldEnum = {
+  id: 'id',
+  title: 'title',
+  userId: 'userId',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type TaskStatusScalarFieldEnum = (typeof TaskStatusScalarFieldEnum)[keyof typeof TaskStatusScalarFieldEnum]
+
+
 export const ProjectScalarFieldEnum = {
   id: 'id',
   name: 'name',
@@ -1317,20 +1403,6 @@ export type EnumPriorityFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaM
  * Reference to a field of type 'Priority[]'
  */
 export type ListEnumPriorityFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Priority[]'>
-    
-
-
-/**
- * Reference to a field of type 'TaskStatus'
- */
-export type EnumTaskStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'TaskStatus'>
-    
-
-
-/**
- * Reference to a field of type 'TaskStatus[]'
- */
-export type ListEnumTaskStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'TaskStatus[]'>
     
 
 
@@ -1518,6 +1590,7 @@ export type GlobalOmitConfig = {
   profile?: Prisma.ProfileOmit
   sessions?: Prisma.SessionsOmit
   task?: Prisma.TaskOmit
+  taskStatus?: Prisma.TaskStatusOmit
   project?: Prisma.ProjectOmit
   projectMember?: Prisma.ProjectMemberOmit
 }
