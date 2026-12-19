@@ -3,10 +3,31 @@ import type {
     MemberRole,
     Priority,
     Prisma,
-    TaskStatus,
 } from "../generated/prisma/client.js";
 
 // ─── Shared Projections & Filters ──────────────────────────────────────────
+
+const UUID_REGEX =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const DEFAULT_TASK_STATUS_TITLES = [
+    "To Do",
+    "In Progress",
+    "Done",
+] as const;
+
+const LEGACY_STATUS_TITLE_MAP: Record<string, string> = {
+    TODO: "To Do",
+    IN_PROGRESS: "In Progress",
+    DONE: "Done",
+};
+
+export const normalizeStatusTitle = (status: string): string => {
+    const trimmed = status.trim();
+    return LEGACY_STATUS_TITLE_MAP[trimmed.toUpperCase()] ?? trimmed;
+};
+
+export const isUuid = (value: string): boolean => UUID_REGEX.test(value);
 
 const userBriefSelect = {
     id: true,
@@ -17,6 +38,11 @@ const userBriefSelect = {
 const projectBriefSelect = {
     id: true,
     name: true,
+} as const;
+
+const taskStatusBriefSelect = {
+    id: true,
+    title: true,
 } as const;
 
 const userProfileSelect = {
@@ -35,6 +61,7 @@ const userProfileSelect = {
 const taskWithRelationsInclude = {
     assignee: { select: userBriefSelect },
     project: { select: projectBriefSelect },
+    taskStatus: { select: taskStatusBriefSelect },
 } as const;
 
 const projectWithMembersInclude = {
@@ -112,6 +139,11 @@ export const authPrisma = {
                         type: "EMAIL_VERIFICATION",
                         expiresAt: input.verificationExpiresAt,
                     },
+                },
+                taskStatuses: {
+                    create: DEFAULT_TASK_STATUS_TITLES.map((title) => ({
+                        title,
+                    })),
                 },
             },
         }),
@@ -247,6 +279,65 @@ export const userPrisma = {
         }),
 };
 
+// ─── Task Status Operations ────────────────────────────────────────────────
+
+export const taskStatusPrisma = {
+    /** List all task statuses belonging to a user. */
+    findUserStatuses: (userId: string) =>
+        prisma.taskStatus.findMany({
+            where: { userId },
+            orderBy: { createdAt: "asc" },
+        }),
+
+    /** Look up a single task status by UUID. */
+    findById: (id: string) =>
+        prisma.taskStatus.findUnique({ where: { id } }),
+
+    /**
+     * Resolve a status input (TaskStatus UUID, legacy key like TODO/IN_PROGRESS/DONE,
+     * or status title) to a valid TaskStatus.id UUID. Seeds default statuses if missing.
+     */
+    resolveStatusId: async (
+        userId: string,
+        statusInput?: string,
+    ): Promise<string | null> => {
+        if (statusInput && isUuid(statusInput.trim())) {
+            const found = await prisma.taskStatus.findUnique({
+                where: { id: statusInput.trim() },
+                select: { id: true },
+            });
+            return found?.id ?? null;
+        }
+
+        const targetTitle = statusInput
+            ? normalizeStatusTitle(statusInput)
+            : "To Do";
+
+        const existing = await prisma.taskStatus.findFirst({
+            where: {
+                userId,
+                title: { equals: targetTitle, mode: "insensitive" },
+            },
+            select: { id: true },
+        });
+        if (existing) return existing.id;
+
+        // Auto-seed default statuses if this user doesn't have the requested default yet
+        const matchedDefault = DEFAULT_TASK_STATUS_TITLES.find(
+            (t) => t.toLowerCase() === targetTitle.toLowerCase(),
+        );
+        if (matchedDefault) {
+            const created = await prisma.taskStatus.create({
+                data: { userId, title: matchedDefault },
+                select: { id: true },
+            });
+            return created.id;
+        }
+
+        return null;
+    },
+};
+
 // ─── Task Operations ───────────────────────────────────────────────────────
 
 export const taskPrisma = {
@@ -254,14 +345,27 @@ export const taskPrisma = {
     findUserTasks: (filters: {
         userId: string;
         projectId?: string;
-        status?: TaskStatus;
+        status?: string;
         priority?: Priority;
         search?: string;
     }) => {
+        const statusFilter: Prisma.TaskWhereInput = filters.status
+            ? isUuid(filters.status.trim())
+                ? { status: filters.status.trim() }
+                : {
+                      taskStatus: {
+                          title: {
+                              equals: normalizeStatusTitle(filters.status),
+                              mode: "insensitive",
+                          },
+                      },
+                  }
+            : {};
+
         const where: Prisma.TaskWhereInput = {
             ...userTaskCondition(filters.userId),
             ...(filters.projectId ? { projectId: filters.projectId } : {}),
-            ...(filters.status ? { status: filters.status } : {}),
+            ...statusFilter,
             ...(filters.priority ? { priority: filters.priority } : {}),
             ...(filters.search
                 ? {
@@ -298,14 +402,14 @@ export const taskPrisma = {
     findById: (taskId: string) =>
         prisma.task.findUnique({ where: { id: taskId } }),
 
-    /** Create a new task and return it with assignee and project summaries. */
+    /** Create a new task and return it with assignee, project, and status summaries. */
     create: (input: {
         userId: string;
         title: string;
         description: string | null;
         dueDate: Date | null;
         priority: Priority;
-        status: TaskStatus;
+        status: string;
         projectId: string | null;
         assigneeId: string | null;
     }) =>
@@ -443,16 +547,39 @@ export const dashboardPrisma = {
     getTaskSummary: async (userId: string, now: Date) => {
         const baseCondition = userTaskCondition(userId);
         const [todo, inProgress, done, overdue] = await Promise.all([
-            prisma.task.count({ where: { ...baseCondition, status: "TODO" } }),
             prisma.task.count({
-                where: { ...baseCondition, status: "IN_PROGRESS" },
+                where: {
+                    ...baseCondition,
+                    taskStatus: {
+                        title: { equals: "To Do", mode: "insensitive" },
+                    },
+                },
             }),
-            prisma.task.count({ where: { ...baseCondition, status: "DONE" } }),
+            prisma.task.count({
+                where: {
+                    ...baseCondition,
+                    taskStatus: {
+                        title: { equals: "In Progress", mode: "insensitive" },
+                    },
+                },
+            }),
+            prisma.task.count({
+                where: {
+                    ...baseCondition,
+                    taskStatus: {
+                        title: { equals: "Done", mode: "insensitive" },
+                    },
+                },
+            }),
             prisma.task.count({
                 where: {
                     ...baseCondition,
                     dueDate: { lt: now },
-                    status: { not: "DONE" },
+                    NOT: {
+                        taskStatus: {
+                            title: { equals: "Done", mode: "insensitive" },
+                        },
+                    },
                 },
             }),
         ]);
@@ -468,6 +595,7 @@ export const dashboardPrisma = {
             include: {
                 project: { select: projectBriefSelect },
                 user: { select: userBriefSelect },
+                taskStatus: { select: taskStatusBriefSelect },
             },
         }),
 
@@ -477,12 +605,17 @@ export const dashboardPrisma = {
             where: {
                 ...userTaskCondition(userId),
                 dueDate: { lt: now },
-                status: { not: "DONE" },
+                NOT: {
+                    taskStatus: {
+                        title: { equals: "Done", mode: "insensitive" },
+                    },
+                },
             },
             orderBy: { dueDate: "asc" },
             include: {
                 project: { select: projectBriefSelect },
                 assignee: { select: userBriefSelect },
+                taskStatus: { select: taskStatusBriefSelect },
             },
         }),
 };
@@ -491,6 +624,7 @@ export const appPrisma = {
     auth: authPrisma,
     user: userPrisma,
     task: taskPrisma,
+    taskStatus: taskStatusPrisma,
     project: projectPrisma,
     dashboard: dashboardPrisma,
 };

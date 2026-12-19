@@ -1,7 +1,11 @@
 import type { Context } from "hono";
 import { ok, fail } from "../lib/response.js";
-import { projectPrisma, taskPrisma } from "../service/app.prisma.js";
-import { Priority, TaskStatus } from "../generated/prisma/enums.js";
+import {
+    projectPrisma,
+    taskPrisma,
+    taskStatusPrisma,
+} from "../service/app.prisma.js";
+import { Priority } from "../generated/prisma/enums.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import type { AuthUser } from "../middleware/auth.js";
 
@@ -9,9 +13,8 @@ const isValidPriority = (value: unknown): value is Priority =>
     typeof value === "string" &&
     Object.values(Priority).includes(value as Priority);
 
-const isValidStatus = (value: unknown): value is TaskStatus =>
-    typeof value === "string" &&
-    Object.values(TaskStatus).includes(value as TaskStatus);
+const isNonEmptyString = (value: unknown): value is string =>
+    typeof value === "string" && value.trim().length > 0;
 
 const isUserProjectAdmin = async (
     projectId: string | null,
@@ -45,18 +48,7 @@ export const getTasks = async (c: Context) => {
             );
         }
 
-        const parsedStatus = status
-            ? isValidStatus(status)
-                ? status
-                : null
-            : undefined;
-        if (parsedStatus === null) {
-            return fail(
-                c,
-                "Invalid status value. Must be TODO, IN_PROGRESS, or DONE",
-                { status: 400 },
-            );
-        }
+        const parsedStatus = status?.trim() || undefined;
 
         const tasks = await taskPrisma.findUserTasks({
             userId: user.userId,
@@ -103,12 +95,20 @@ export const createTask = async (c: Context) => {
             );
         }
 
-        if (status && !isValidStatus(status)) {
+        if (status !== undefined && !isNonEmptyString(status)) {
             return fail(
                 c,
-                "Invalid status value. Must be TODO, IN_PROGRESS, or DONE",
+                "Invalid status value. Must be a valid TaskStatus ID or title",
                 { status: 400 },
             );
+        }
+
+        const resolvedStatusId = await taskStatusPrisma.resolveStatusId(
+            user.userId,
+            status,
+        );
+        if (!resolvedStatusId) {
+            return fail(c, "Task status not found", { status: 400 });
         }
 
         // If projectId provided, verify user is a member of that project
@@ -130,7 +130,7 @@ export const createTask = async (c: Context) => {
             description: description?.trim() || null,
             dueDate: dueDate ? new Date(dueDate) : null,
             priority: priority || Priority.LOW,
-            status: status || TaskStatus.TODO,
+            status: resolvedStatusId,
             projectId: projectId || null,
             assigneeId: assigneeId || null,
         });
@@ -185,12 +185,23 @@ export const updateTask = async (c: Context) => {
             );
         }
 
-        if (status && !isValidStatus(status)) {
-            return fail(
-                c,
-                "Invalid status value. Must be TODO, IN_PROGRESS, or DONE",
-                { status: 400 },
+        let resolvedStatusId: string | undefined;
+        if (status !== undefined) {
+            if (!isNonEmptyString(status)) {
+                return fail(
+                    c,
+                    "Invalid status value. Must be a valid TaskStatus ID or title",
+                    { status: 400 },
+                );
+            }
+            const resolved = await taskStatusPrisma.resolveStatusId(
+                existingTask.userId,
+                status,
             );
+            if (!resolved) {
+                return fail(c, "Task status not found", { status: 400 });
+            }
+            resolvedStatusId = resolved;
         }
 
         const updateData: Prisma.TaskUncheckedUpdateInput = {};
@@ -200,7 +211,8 @@ export const updateTask = async (c: Context) => {
         if (dueDate !== undefined)
             updateData.dueDate = dueDate ? new Date(dueDate) : null;
         if (priority !== undefined) updateData.priority = priority;
-        if (status !== undefined) updateData.status = status;
+        if (resolvedStatusId !== undefined)
+            updateData.status = resolvedStatusId;
         // Only project admin or creator can reassign
         if (assigneeId !== undefined && (isCreator || isProjectAdmin)) {
             updateData.assigneeId = assigneeId || null;
