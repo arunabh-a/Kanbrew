@@ -21,12 +21,23 @@ const hashToken = (token: string): string =>
 
 const isProduction = () => process.env.NODE_ENV === "production";
 
-const getBaseCookieOptions = () => ({
-    httpOnly: true,
-    secure: isProduction(),
-    sameSite: (isProduction() ? "None" : "Lax") as "None" | "Lax",
-    path: "/",
-});
+const getCookieDomain = (): string | undefined => {
+    const domain = process.env.COOKIE_DOMAIN?.trim();
+    // Never set Domain=localhost explicitly; browsers expect host-only cookies on localhost.
+    if (!domain || domain === "localhost") return undefined;
+    return domain;
+};
+
+const getBaseCookieOptions = () => {
+    const domain = getCookieDomain();
+    return {
+        httpOnly: true,
+        secure: isProduction(),
+        sameSite: (isProduction() ? "None" : "Lax") as "None" | "Lax",
+        path: "/",
+        ...(domain ? { domain } : {}),
+    };
+};
 
 const setAuthCookies = (
     c: Context,

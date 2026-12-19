@@ -17,7 +17,12 @@ const app = new Hono();
 // `tabenspace.com` apex and the `chrome-extension://` origin itself, neither
 // of which the extension's externally_connectable list needs).
 const allowedOrigins = [
-    'https://yohaku.crohent.com'
+    "https://yohaku.crohent.com",
+    ...(process.env.CORS_CLIENT_URL
+        ? process.env.CORS_CLIENT_URL.split(",")
+              .map((o) => o.trim().replace(/\/$/, ""))
+              .filter(Boolean)
+        : []),
 ];
 
 app.use('*', cors({
